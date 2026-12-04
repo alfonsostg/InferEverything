@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>InferEverything parity check</title>
+<style>body { font: 13px/1.45 ui-monospace, Menlo, monospace; margin: 16px; } .fail { color: #b91c1c; }</style>
+</head>
+<body>
+<h1>InferEverything: browser vs Python</h1>
+<p>Runs the browser models on the frames and crops from <code>web/make_reference.py</code> and compares
+each output with the Python app's. Serve <code>web/</code> and open <code>app/parity.html</code>.</p>
+<pre id="log">Loading models…</pre>
+<script type="module" src="parity.js"></script>
+</body>
+</html>

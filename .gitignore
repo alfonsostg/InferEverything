@@ -5,3 +5,6 @@ models/
 *.jsonl
 snapshot_*.jpg
 .ruff_cache/
+web/dist/
+web/parity/
+web/app/vendor/

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InferEverything · webcam inference in the browser · Alfonso Santiago</title>
+<meta name="description" content="Research prototype: pretrained models estimate age, gender, facial expression, body and head pose and blinks for every person in a camera view or photo. Everything runs in your browser.">
+<meta name="author" content="Alfonso Santiago">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20100%20100%27%3E%3Ctext%20x%3D%2750%27%20y%3D%27.9em%27%20font-size%3D%2788%27%20text-anchor%3D%27middle%27%3E%F0%9F%AB%80%3C%2Ftext%3E%3C%2Fsvg%3E">
+<style>
+:root {
+  --bg: #ffffff;
+  --text: #0f1923;
+  --muted: #4a5568;
+  --border: #e3e8ee;
+  --accent: #0f6e56;
+  --stage: #0b1220;
+  --error: #b91c1c;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.55; }
+a { color: var(--accent); }
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 14px 20px;
+  border-bottom: 1px solid var(--border); font-size: 14px; }
+.top strong { font-size: 15px; }
+main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
+h1 { font-size: 30px; margin: 8px 0 6px; }
+.lead { color: var(--muted); max-width: 70ch; margin: 0 0 16px; }
+.stage { position: relative; background: var(--stage); border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 9;
+  margin: 0 auto; max-width: 100%; }
+.stage canvas { width: 100%; height: 100%; display: block; }
+.placeholder { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center;
+  color: #cbd5e1; font-size: 15px; }
+.placeholder[hidden] { display: none; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 12px 0 6px; }
+.controls .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+button { font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 6px; border: 1px solid #cbd5e1;
+  background: #fff; color: var(--text); cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--muted); }
+.toggles label { display: inline-flex; gap: 6px; align-items: center; }
+.status { min-height: 1.5em; font-size: 14px; color: var(--muted); margin: 0 0 12px; }
+.status.error { color: var(--error); }
+.report pre { background: #f8fafb; border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow: auto;
+  font-size: 12.5px; max-height: 360px; }
+.report[hidden] { display: none; }
+.notes { margin-top: 28px; display: grid; gap: 4px; max-width: 75ch; }
+.notes h2 { font-size: 18px; margin: 18px 0 4px; }
+.notes p { margin: 6px 0; }
+table { border-collapse: collapse; font-size: 14px; margin: 8px 0; }
+td, th { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+@media (max-width: 600px) { h1 { font-size: 24px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <strong>InferEverything</strong>
+  <span><a href="https://alfonsosantiago.me/">alfonsosantiago.me</a> ·
+    <a href="https://github.com/alfonsostg/InferEverything" target="_blank" rel="noopener noreferrer">source code</a></span>
+</header>
+
+<main>
+  <h1>InferEverything</h1>
+  <p class="lead">
+    Turn on your camera or open a photo. For every person in view, pretrained models estimate age and gender,
+    facial expression, body and head pose and blinks. A rough BMI guess can be switched on. It is the browser
+    version of a Mac app, with the same models, and everything runs on your device.
+  </p>
+
+  <div id="ie-app" data-models="../dist/models/" data-manifest-sha256="">
+    <div class="stage">
+      <canvas id="ieView" aria-label="Camera picture with the results drawn on it"></canvas>
+      <div class="placeholder" id="iePlaceholder">
+        <p>Start the camera or open a photo or video.<br>The first start downloads about 100 MB of models,
+          which the browser keeps for later visits.</p>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="buttons">
+        <button type="button" class="primary" id="ieCamera">Start camera</button>
+        <button type="button" id="ieOpen">Open a photo or video</button>
+        <button type="button" id="ieStop">Stop</button>
+        <button type="button" id="ieSnapshot">Save a snapshot</button>
+        <input type="file" id="ieFile" accept="image/*,video/*" hidden>
+      </div>
+      <div class="toggles">
+        <label><input type="checkbox" data-show="pose"> Skeleton</label>
+        <label><input type="checkbox" data-show="mesh"> Face mesh</label>
+        <label><input type="checkbox" data-show="bmi"> BMI guess (176 MB more)</label>
+        <label><input type="checkbox" data-show="timing"> Timing</label>
+      </div>
+    </div>
+    <p class="status" id="ieStatus" role="status" aria-live="polite"></p>
+    <div class="report" id="ieReportBox" hidden>
+      <p>Summary per person, as the Mac app's <code>--report</code> prints it.
+        <button type="button" id="ieDownload">Download JSON</button></p>
+      <pre id="ieReport"></pre>
+    </div>
+  </div>
+
+  <section class="notes">
+    <h2>Privacy</h2>
+    <p>The camera picture, photos and videos stay on your device. The page downloads its models from
+      Hugging Face once and checks each file against a fixed SHA-256 hash. All of the code that touches the
+      picture, including ONNX Runtime and MediaPipe, is served by this site. Nothing you show the camera is
+      uploaded.</p>
+
+    <h2>Use it with consent</h2>
+    <p>Run it on yourself or on people who agreed to it. Age and gender are estimates of how a person looks,
+      chosen from fixed categories. Facial expressions, face geometry and other biometric data are protected in
+      many places. The EU AI Act forbids emotion recognition at work and in schools, and Illinois' BIPA covers
+      face geometry. The Mac app can also estimate perceived ethnicity. This page leaves that model out on
+      purpose.</p>
+
+    <h2>Accuracy</h2>
+    <p>MiVOLO reports a mean age error of about four years on its benchmarks. The emotion model was trained on
+      mostly clear expressions, so subtle ones often read as neutral. The BMI line is a stand-in: CLIP compares the
+      body with text prompts for four weight classes, and the result is not calibrated. Head pose and blinks need a
+      face that the face detector found. Single frames are noisy, so every value is pooled over the time a person
+      stays in view.</p>
+
+    <h2>Compared with the Mac app</h2>
+    <p>The models are the same files, converted to ONNX, and the image preparation follows the Python code. On two
+      test photos, the browser found the same people and faces. Given the same crops, its ages were within 0.3 years
+      of Python's, emotion probabilities within 0.01, BMI within 0.3 and head angles within 0.2 degrees. Over a whole
+      photo run, with its own detections, ages stayed within 0.7 years. Head angles of small faces moved by up to
+      4 degrees, because the face mesh reacts to a one-pixel shift of its crop. Three things differ. The tracker
+      is a simplified ByteTrack. Videos are analysed in real time, as the camera is, instead of frame by frame. The
+      large models run in 16-bit floats on the GPU through WebGPU, which this page needs.</p>
+
+    <h2>Models and licences</h2>
+    <table>
+      <tr><th>Output</th><th>Model</th><th>Licence</th></tr>
+      <tr><td>People, 17 body keypoints</td><td>YOLO11s-pose (Ultralytics)</td><td>AGPL-3.0</td></tr>
+      <tr><td>Faces</td><td>YuNet (OpenCV Zoo)</td><td>MIT</td></tr>
+      <tr><td>Age, gender</td><td>MiVOLO v2 (Kuprashevich and Tolstykh)</td><td>CC BY-NC 4.0</td></tr>
+      <tr><td>8 expressions, valence, arousal</td><td>HSEmotion enet_b0_8_va_mtl (Savchenko)</td><td>Apache-2.0</td></tr>
+      <tr><td>BMI guess</td><td>CLIP ViT-B/32, LAION-2B (OpenCLIP)</td><td>MIT</td></tr>
+      <tr><td>Head pose, blinks</td><td>MediaPipe Face Landmarker</td><td>Apache-2.0</td></tr>
+    </table>
+    <p>The page runs on ONNX Runtime Web 1.31.1 (MIT) and MediaPipe Tasks Vision 1.2.3 (Apache-2.0). Its own code is
+      AGPL-3.0, and the full source is in the <a href="https://github.com/alfonsostg/InferEverything" target="_blank"
+      rel="noopener noreferrer">InferEverything repository</a>. The MiVOLO weights allow non-commercial use only.</p>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -205,6 +205,43 @@ To replace the BMI stand-in, keep the interface of `BodyBuild.predict(bodies) ->
 
 MiVOLO's own package pins `ultralytics==8.1.0`. Only its model code is used here, so `pyproject.toml` overrides that pin. The package also needs `setuptools<81` to build.
 
+## Browser version
+
+`web/` holds a version that runs in the browser, live at <https://alfonsosantiago.me/InferEverything/>. It uses the same models without ethnicity, which is left out on purpose. Camera frames, photos and videos stay on the device. It needs WebGPU with 16-bit floats, which recent Chrome, Edge and Safari have.
+
+The page splits the work as the app does. A detection worker runs YOLO11s-pose (WebGPU) and YuNet on every frame it can, tracks people and matches faces. An attribute worker runs emotion and the MediaPipe face mesh for every face, and one slow model (age and gender, or the optional BMI guess) per step for at most two people. The page keeps the per-person state and draws. A photo runs as 24 frames on a 15 fps clock, each fully processed, like `--source photo.jpg`.
+
+| File | Content |
+|---|---|
+| `web/app/core.js` | image preparation, decoding, matching, tracking and smoothing, ported from the Python files |
+| `web/app/detect-worker.js`, `web/app/attr-worker.js` | the two workers |
+| `web/app/app.js`, `web/app/index.html` | sources, scheduling, drawing, page |
+| `web/app/models.js` | downloads checked against `manifest.json` (SHA-256), ONNX Runtime set-up |
+| `web/export.py` | ONNX export of YOLO, MiVOLO and CLIP, each checked against PyTorch |
+| `web/fetch_vendor.py` | ONNX Runtime Web 1.31.1 and MediaPipe Tasks Vision 1.2.3 from npm, integrity-checked |
+| `web/push_models.py`, `web/publish_site.py` | upload of the models to Hugging Face, copy of the page to the website |
+
+To check it against the Python app:
+
+```bash
+uv run python web/export.py            # web/dist/models/
+uv run python web/make_reference.py    # web/parity/: crops and outputs of the Python models
+uv run python web/make_fixtures.py     # the exact model inputs Python builds
+python3 web/fetch_vendor.py            # web/app/vendor/
+node web/test_core.mjs                 # image preparation against Python
+python3 -m http.server -d web 8766     # then open http://localhost:8766/app/parity.html
+```
+
+Results on Ultralytics' two sample photos (December 2026, Chrome's WebGPU on an M5 Pro):
+
+- The model inputs match Python's within one grey level. YuNet's input has 0.02% of values off by two, from OpenCV's fixed-point resize.
+- Given the same crops, ages are within 0.3 years, P(female) within 0.01, emotion probabilities within 0.01, BMI within 0.3, and yaw and pitch within 0.2 degrees.
+- Detection finds the same 6 people and 4 faces. Boxes are within 2.3 px. One keypoint moved 12 px when NMS kept a neighbouring anchor whose score differed in the third decimal.
+- In a full photo run with the browser's own detections, ages stay within 0.7 years. Yaw and pitch of a small face moved by up to 4 degrees, because the face mesh reacts to a one-pixel shift of its crop.
+- On a 1280 × 720 video the page drew 26 to 32 frames per second and ran 16 attribute steps per second.
+
+Differences from the app: MiVOLO's `F.fold` is exported as an equivalent transposed convolution. The tracker is a simplified ByteTrack (constant-velocity prediction instead of a Kalman filter). Videos play in real time instead of frame by frame. YOLO, MiVOLO and CLIP run in float16 and emotion in float32 on WebGPU.
+
 ## Licence
 
 The code in this repository is licensed under the GNU Affero General Public License, version 3 or later (see `LICENSE`). AGPL matches Ultralytics, which the app imports. The model weights are not part of the repository and keep their own licences, listed under [Models](#models). The MiVOLO weights in particular allow non-commercial use only.

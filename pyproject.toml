@@ -1,0 +1,47 @@
+[project]
+name = "infer-everything"
+version = "0.1.0"
+description = "Live webcam inference of age, gender, emotion, ethnicity, BMI, pose and head pose for everyone in view"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy",
+    "opencv-python>=4.10",
+    "torch>=2.4",
+    "torchvision",
+    "ultralytics>=8.3.0",
+    "lap>=0.5.12",
+    "mediapipe>=0.10.14",
+    "hsemotion-onnx>=0.3",
+    "onnxruntime>=1.18",
+    # MiVOLO uses internal timm APIs of this exact version.
+    "timm==0.8.13.dev0",
+    "mivolo @ git+https://github.com/WildChlamydia/MiVOLO.git@37475e3f8818b5f22448003feec3e64b01bfb188",
+    "huggingface_hub",
+    "safetensors",
+    "transformers>=4.45",
+    "scipy",
+]
+
+[project.scripts]
+infer-everything = "infer_everything.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["infer_everything"]
+
+[tool.uv]
+# MiVOLO pins ultralytics 8.1.0, lapx and yt-dlp for its own demo.
+# We only use its model code, so these pins are overridden or dropped.
+override-dependencies = [
+    "ultralytics>=8.3.0",
+    "lapx; sys_platform == 'never'",
+    "yt-dlp; sys_platform == 'never'",
+]
+# MiVOLO's setup.py imports pkg_resources, which newer setuptools no longer ships.
+build-constraint-dependencies = ["setuptools<81"]

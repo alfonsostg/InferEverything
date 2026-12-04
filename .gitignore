@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+models/
+*.mp4
+*.jsonl
+snapshot_*.jpg
+.ruff_cache/

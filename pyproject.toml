@@ -3,6 +3,8 @@ name = "infer-everything"
 version = "0.1.0"
 description = "Live webcam inference of age, gender, emotion, ethnicity, BMI, pose and head pose for everyone in view"
 requires-python = ">=3.12,<3.13"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
 dependencies = [
     "numpy",
     "opencv-python>=4.10",

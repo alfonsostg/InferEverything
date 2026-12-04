@@ -205,6 +205,10 @@ To replace the BMI stand-in, keep the interface of `BodyBuild.predict(bodies) ->
 
 MiVOLO's own package pins `ultralytics==8.1.0`. Only its model code is used here, so `pyproject.toml` overrides that pin. The package also needs `setuptools<81` to build.
 
+## Licence
+
+The code in this repository is licensed under the GNU Affero General Public License, version 3 or later (see `LICENSE`). AGPL matches Ultralytics, which the app imports. The model weights are not part of the repository and keep their own licences, listed under [Models](#models). The MiVOLO weights in particular allow non-commercial use only.
+
 ## Credits
 
 - YOLO11 and the Ultralytics tracker integration. [Ultralytics](https://github.com/ultralytics/ultralytics).

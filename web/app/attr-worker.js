@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as core from './core.js';
-import { bitmapPixels, createSession, fetchVerified, loadManifest, ort, timed } from './models.js';
+import { bitmapPixels, createSession, fetchVerified, loadManifest, ort, timed, withOrt } from './models.js';
 import { FaceLandmarker, FilesetResolver } from './vendor/mediapipe-tasks-vision-1.2.3/vision_bundle.mjs';
 
 let base = null;
@@ -28,12 +28,14 @@ async function init(data) {
   const meshBytes = await fetchVerified(base, manifest, 'face_landmarker.task', progress('face mesh'));
   const mivoloBytes = await fetchVerified(base, manifest, 'mivolo_v2.fp16.onnx', progress('age and gender model'));
   mivoloMeta = JSON.parse(new TextDecoder().decode(await fetchVerified(base, manifest, 'mivolo_v2.json')));
-  emotion = await createSession(emotionBytes, true); // float32 on WebGPU, about 10 times faster than WebAssembly
-  mivolo = await createSession(mivoloBytes, true);
-  postMessage({ type: 'progress', label: 'preparing the GPU', loaded: 0, total: 0 });
-  await emotion.run({ input: new ort.Tensor('float32', new Float32Array(3 * 224 * 224), [1, 3, 224, 224]) });
-  const size = mivoloMeta.input_size;
-  await mivolo.run({ input: new ort.Tensor('float32', new Float32Array(6 * size * size), [1, 6, size, size]) });
+  await withOrt(async () => {
+    emotion = await createSession(emotionBytes, true); // float32 on WebGPU, about 10 times faster than WebAssembly
+    mivolo = await createSession(mivoloBytes, true);
+    postMessage({ type: 'progress', label: 'preparing the GPU', loaded: 0, total: 0 });
+    await emotion.run({ input: new ort.Tensor('float32', new Float32Array(3 * 224 * 224), [1, 3, 224, 224]) });
+    const size = mivoloMeta.input_size;
+    await mivolo.run({ input: new ort.Tensor('float32', new Float32Array(6 * size * size), [1, 6, size, size]) });
+  });
   const wasm = new URL('./vendor/mediapipe-tasks-vision-1.2.3/wasm', import.meta.url).href;
   const fileset = await FilesetResolver.forVisionTasks(wasm, true);
   landmarker = await FaceLandmarker.createFromOptions(fileset, {
@@ -46,12 +48,23 @@ async function init(data) {
   postMessage({ type: 'ready' });
 }
 
+// One load at a time, however often the page asks.
+let clipLoading = null;
 async function enableBmi() {
-  if (clip) { postMessage({ type: 'bmi-ready' }); return; }
-  const bytes = await fetchVerified(base, manifest, 'clip_vision.fp16.onnx', progress('BMI model (CLIP)'));
-  clipSpec = JSON.parse(new TextDecoder().decode(await fetchVerified(base, manifest, 'bmi_text.json')));
-  clip = await createSession(bytes, true);
-  await clip.run({ pixel_values: new ort.Tensor('float32', new Float32Array(3 * 224 * 224), [1, 3, 224, 224]) });
+  if (!clipLoading) {
+    clipLoading = (async () => {
+      const bytes = await fetchVerified(base, manifest, 'clip_vision.fp16.onnx', progress('BMI model (CLIP)'));
+      const spec = JSON.parse(new TextDecoder().decode(await fetchVerified(base, manifest, 'bmi_text.json')));
+      await withOrt(async () => {
+        const session = await createSession(bytes, true);
+        await session.run({ pixel_values: new ort.Tensor('float32', new Float32Array(3 * 224 * 224), [1, 3, 224, 224]) });
+        clipSpec = spec;
+        clip = session;
+      });
+    })();
+    clipLoading.catch(() => { clipLoading = null; });
+  }
+  await clipLoading;
   postMessage({ type: 'bmi-ready' });
 }
 
@@ -193,12 +206,12 @@ onmessage = async ({ data }) => {
     else if (data.type === 'job') {
       const img = data.pixels || bitmapPixels(data.bitmap);
       if (data.bitmap) data.bitmap.close();
-      const result = await step(img, data);
+      const result = await withOrt(() => step(img, data));
       postMessage({ type: 'attributes', seq: data.seq, now: data.now, ...result, timing });
     } else if (data.type === 'probe') {
-      postMessage({ type: 'probe', id: data.id, result: await probe(data) });
+      postMessage({ type: 'probe', id: data.id, result: await withOrt(() => probe(data)) });
     }
   } catch (error) {
-    postMessage({ type: 'error', id: data.id, message: error && error.message ? error.message : String(error) });
+    postMessage({ type: 'error', for: data.type, id: data.id, message: error && error.message ? error.message : String(error) });
   }
 };

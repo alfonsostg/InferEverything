@@ -61,8 +61,9 @@ function makeWorker(file) {
     else if (data.type === 'progress') onProgress(file, data);
     else if (data.type === 'error') {
       const err = new Error(data.message);
-      if (wait.result) { wait.result.reject(err); wait.result = null; } else wait.ready.reject(err);
-      if (wait.bmi) wait.bmi.reject(err);
+      if (data.for === 'init') wait.ready.reject(err);
+      else if (data.for === 'enable-bmi') { if (wait.bmi) wait.bmi.reject(err); }
+      else if (wait.result) { wait.result.reject(err); wait.result = null; }
     } else if (wait.result) { const r = wait.result; wait.result = null; r.resolve(data); }
   };
   return {
@@ -443,12 +444,20 @@ async function openFile(file) {
   }
 }
 
-async function enableBmi() {
-  setStatus('Loading the BMI model (CLIP, about 176 MB)…');
-  await loadModels();
-  await attr.enableBmi();
-  state.bmiReady = true;
-  setStatus(state.running ? 'Running. Everything stays on this device.' : 'BMI model loaded.');
+// Ticking BMI and pressing Start both ask for the BMI model; they share one load.
+let bmiLoading = null;
+function enableBmi() {
+  if (!bmiLoading) {
+    bmiLoading = (async () => {
+      setStatus('Loading the BMI model (CLIP, about 176 MB)…');
+      await loadModels();
+      await attr.enableBmi();
+      state.bmiReady = true;
+      setStatus(state.running ? 'Running. Everything stays on this device.' : 'BMI model loaded.');
+    })();
+    bmiLoading.catch(() => { bmiLoading = null; });
+  }
+  return bmiLoading;
 }
 
 function snapshot() {

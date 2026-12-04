@@ -74,6 +74,17 @@ export async function fetchVerified(base, manifest, name, onProgress = () => {})
   return out;
 }
 
+// ONNX Runtime keeps one WebAssembly instance per worker, and its WebGPU backend does not
+// support two sessions being created or run at the same time: overlapping calls end in
+// "setPipeline ... is not of type GPUComputePipeline" and then "memory access out of bounds".
+// Every session creation and run in a worker goes through this queue. Downloads do not.
+let ortQueue = Promise.resolve();
+export function withOrt(fn) {
+  const run = ortQueue.then(fn);
+  ortQueue = run.catch(() => {});
+  return run;
+}
+
 export async function createSession(bytes, gpu) {
   return ort.InferenceSession.create(bytes, {
     executionProviders: gpu ? ['webgpu'] : ['wasm'],

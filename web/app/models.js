@@ -78,6 +78,7 @@ export async function createSession(bytes, gpu) {
   return ort.InferenceSession.create(bytes, {
     executionProviders: gpu ? ['webgpu'] : ['wasm'],
     graphOptimizationLevel: 'all',
+    logSeverityLevel: 3, // errors only: node-placement notes are expected with WebGPU
   });
 }
 

@@ -18,6 +18,11 @@ async function init({ base, manifestSha256 }) {
   const yunetBytes = await fetchVerified(base, manifest, 'yunet.onnx', progress('face detector'));
   yolo = await createSession(yoloBytes, true);
   yunet = await createSession(yunetBytes, false);
+  // The first WebGPU run compiles the shaders and can take seconds, so it happens here, as the
+  // Python app's warmup() does, instead of on the first frame.
+  postMessage({ type: 'progress', label: 'preparing the GPU', loaded: 0, total: 0 });
+  await yolo.run({ images: new ort.Tensor('float32', new Float32Array(3 * 384 * 640), [1, 3, 384, 640]) });
+  await yunet.run({ input: new ort.Tensor('float32', new Float32Array(3 * 288 * 480), [1, 3, 288, 480]) });
   postMessage({ type: 'ready' });
 }
 

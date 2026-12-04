@@ -30,6 +30,10 @@ async function init(data) {
   mivoloMeta = JSON.parse(new TextDecoder().decode(await fetchVerified(base, manifest, 'mivolo_v2.json')));
   emotion = await createSession(emotionBytes, true); // float32 on WebGPU, about 10 times faster than WebAssembly
   mivolo = await createSession(mivoloBytes, true);
+  postMessage({ type: 'progress', label: 'preparing the GPU', loaded: 0, total: 0 });
+  await emotion.run({ input: new ort.Tensor('float32', new Float32Array(3 * 224 * 224), [1, 3, 224, 224]) });
+  const size = mivoloMeta.input_size;
+  await mivolo.run({ input: new ort.Tensor('float32', new Float32Array(6 * size * size), [1, 6, size, size]) });
   const wasm = new URL('./vendor/mediapipe-tasks-vision-1.2.3/wasm', import.meta.url).href;
   const fileset = await FilesetResolver.forVisionTasks(wasm, true);
   landmarker = await FaceLandmarker.createFromOptions(fileset, {
@@ -47,6 +51,7 @@ async function enableBmi() {
   const bytes = await fetchVerified(base, manifest, 'clip_vision.fp16.onnx', progress('BMI model (CLIP)'));
   clipSpec = JSON.parse(new TextDecoder().decode(await fetchVerified(base, manifest, 'bmi_text.json')));
   clip = await createSession(bytes, true);
+  await clip.run({ pixel_values: new ort.Tensor('float32', new Float32Array(3 * 224 * 224), [1, 3, 224, 224]) });
   postMessage({ type: 'bmi-ready' });
 }
 

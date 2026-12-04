@@ -78,11 +78,15 @@ function makeWorker(file) {
 
 const progress = {};
 function onProgress(file, data) {
-  progress[`${file}:${data.label}`] = data;
+  if (data.label !== 'preparing the GPU') progress[`${file}:${data.label}`] = data;
   const items = Object.values(progress);
   const loaded = items.reduce((s, p) => s + p.loaded, 0);
   const total = items.reduce((s, p) => s + p.total, 0);
   const pending = items.filter((p) => p.loaded < p.total).map((p) => p.label);
+  if (data.label === 'preparing the GPU') {
+    setStatus('Preparing the GPU. This takes a few seconds on the first start.');
+    return;
+  }
   setStatus(`Loading models: ${(loaded / 1e6).toFixed(0)} of ${(total / 1e6).toFixed(0)} MB`
     + (pending.length ? ` (${pending.join(', ')})` : ''));
 }

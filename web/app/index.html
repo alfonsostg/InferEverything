@@ -114,35 +114,13 @@ td, th { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var
       face geometry. The Mac app can also estimate perceived ethnicity. This page leaves that model out on
       purpose.</p>
 
-    <h2>Accuracy</h2>
-    <p>MiVOLO reports a mean age error of about four years on its benchmarks. The emotion model was trained on
-      mostly clear expressions, so subtle ones often read as neutral. The BMI line is a stand-in: CLIP compares the
-      body with text prompts for four weight classes, and the result is not calibrated. Head pose and blinks need a
-      face that the face detector found. Single frames are noisy, so every value is pooled over the time a person
-      stays in view.</p>
-
-    <h2>Compared with the Mac app</h2>
-    <p>The models are the same files, converted to ONNX, and the image preparation follows the Python code. On two
-      test photos, the browser found the same people and faces. Given the same crops, its ages were within 0.3 years
-      of Python's, emotion probabilities within 0.01, BMI within 0.3 and head angles within 0.2 degrees. Over a whole
-      photo run, with its own detections, ages stayed within 0.7 years. Head angles of small faces moved by up to
-      4 degrees, because the face mesh reacts to a one-pixel shift of its crop. Three things differ. The tracker
-      is a simplified ByteTrack. Videos are analysed in real time, as the camera is, instead of frame by frame. The
-      large models run in 16-bit floats on the GPU through WebGPU, which this page needs.</p>
-
-    <h2>Models and licences</h2>
-    <table>
-      <tr><th>Output</th><th>Model</th><th>Licence</th></tr>
-      <tr><td>People, 17 body keypoints</td><td>YOLO11s-pose (Ultralytics)</td><td>AGPL-3.0</td></tr>
-      <tr><td>Faces</td><td>YuNet (OpenCV Zoo)</td><td>MIT</td></tr>
-      <tr><td>Age, gender</td><td>MiVOLO v2 (Kuprashevich and Tolstykh)</td><td>CC BY-NC 4.0</td></tr>
-      <tr><td>8 expressions, valence, arousal</td><td>HSEmotion enet_b0_8_va_mtl (Savchenko)</td><td>Apache-2.0</td></tr>
-      <tr><td>BMI guess</td><td>CLIP ViT-B/32, LAION-2B (OpenCLIP)</td><td>MIT</td></tr>
-      <tr><td>Head pose, blinks</td><td>MediaPipe Face Landmarker</td><td>Apache-2.0</td></tr>
-    </table>
-    <p>The page runs on ONNX Runtime Web 1.31.1 (MIT) and MediaPipe Tasks Vision 1.2.3 (Apache-2.0). Its own code is
-      AGPL-3.0, and the full source is in the <a href="https://github.com/alfonsostg/InferEverything" target="_blank"
-      rel="noopener noreferrer">InferEverything repository</a>. The MiVOLO weights allow non-commercial use only.</p>
+    <h2>Credits and licences</h2>
+    <p>Models: YOLO11s-pose by Ultralytics (AGPL-3.0), YuNet from OpenCV Zoo (MIT), MiVOLO v2 by Kuprashevich and
+      Tolstykh (CC BY-NC 4.0, non-commercial use only), HSEmotion by Savchenko (Apache-2.0), CLIP ViT-B/32 from
+      OpenCLIP (MIT) and MediaPipe Face Landmarker (Apache-2.0). The page runs on ONNX Runtime Web 1.31.1 (MIT) and
+      MediaPipe Tasks Vision 1.2.3 (Apache-2.0). Its own code is AGPL-3.0, and the full source is in the
+      <a href="https://github.com/alfonsostg/InferEverything" target="_blank" rel="noopener noreferrer">InferEverything
+      repository</a>.</p>
   </section>
 </main>
 <script type="module" src="app.js"></script>
